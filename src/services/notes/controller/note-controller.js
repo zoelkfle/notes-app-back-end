@@ -18,7 +18,7 @@ export const createNote = async (req, res, next) => {
     return next(new InvariantError('Catatan gagal ditambahkan'));
   }
 
-  return response(res, 201, 'Catatan berhasil ditambahkan', { noteId: note.id });
+  return response(res, 201, 'Catatan berhasil ditambahkan', { id: note.id });
 };
 
 export const getNotes = async (req, res) => {
@@ -28,43 +28,56 @@ export const getNotes = async (req, res) => {
 };
 
 export const getNoteById = async (req, res, next) => {
-  const { id } = req.params;
-  const { id: owner } = req.user;
-  const note = await NoteRepositories.getNoteById(id);
-  if (!note) {
-    return next(new NotFoundError('Catatan tidak ditemukan'));
+  try {
+    const { id } = req.params;
+    const { id: credentialId } = req.user;
+
+    const note = await NoteRepositories.getNoteById(id);
+    if (!note) {
+      return next(new NotFoundError('Catatan tidak ditemukan'));
+    }
+
+    const hasAccess = await NoteRepositories.verifyNoteAccess(id, credentialId);
+    if (!hasAccess) {
+      return next(new AuthorizationError('Anda tidak berhak mengakses resource ini'));
+    }
+
+    return response(res, 200, 'Catatan sukses ditampilkan', { note });
+  } catch (err) {
+    return next(err);
   }
-  if (note.owner !== owner) {
-    return next(new AuthorizationError('Anda tidak berhak mengakses resource ini'));
-  }
-  return response(res, 200, 'Catatan sukses ditampilkan', { note });
 };
 
 export const editNoteById = async (req, res, next) => {
-  const { id } = req.params;
-  const {
-    title,
-    body,
-    tags
-  } = req.validated;
-  const { id: owner } = req.user;
-  const existingNote = await NoteRepositories.getNoteById(id);
-  if (!existingNote) {
-    return next(new NotFoundError('Catatan tidak ditemukan'));
+  try {
+    const { id } = req.params;
+    const { title, body, tags } = req.validated;
+    const { id: credentialId } = req.user;
+
+    const existingNote = await NoteRepositories.getNoteById(id);
+    if (!existingNote) {
+      return next(new NotFoundError('Catatan tidak ditemukan'));
+    }
+
+    const hasAccess = await NoteRepositories.verifyNoteAccess(id, credentialId);
+    if (!hasAccess) {
+      return next(new AuthorizationError('Anda tidak berhak mengakses resource ini'));
+    }
+
+    const note = await NoteRepositories.editNoteById(id, {
+      id,
+      title,
+      body,
+      tags,
+    });
+    if (!note) {
+      return next(new NotFoundError('Catatan tidak ditemukan'));
+    }
+
+    return response(res, 200, 'Catatan berhasil diperbarui');
+  } catch (err) {
+    return next(err);
   }
-  if (existingNote.owner !== owner) {
-    return next(new AuthorizationError('Anda tidak berhak mengakses resource ini'));
-  }
-  const note = await NoteRepositories.editNoteById(id, {
-    id,
-    title,
-    body,
-    tags
-  });
-  if (!note) {
-    return next(new NotFoundError('Catatan tidak ditemukan'));
-  }
-  return response(res, 200, 'Catatan berhasil diperbarui');
 };
 
 export const deleteNoteById = async (req, res, next) => {
